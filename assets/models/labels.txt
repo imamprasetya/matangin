@@ -1,0 +1,6 @@
+pisang_mentah
+pisang_matang
+pisang_terlalu_matang
+mangga_mentah
+mangga_matang
+mangga_terlalu_matang

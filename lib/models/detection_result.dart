@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class DetectionResult {
   final String id;
   final String fruitName; // Contoh: "Pisang", "Mangga"
@@ -42,4 +44,35 @@ class DetectionResult {
     final m = detectedAt.minute.toString().padLeft(2, '0');
     return '$h:$m WIB';
   }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'fruitName': fruitName,
+      'ripeness': ripeness,
+      'confidence': confidence,
+      'detectedAt': detectedAt.toIso8601String(),
+      'imagePath': imagePath,
+      'isAsset': isAsset,
+      'advice': advice,
+    };
+  }
+
+  factory DetectionResult.fromMap(Map<String, dynamic> map) {
+    return DetectionResult(
+      id: map['id'] as String,
+      fruitName: map['fruitName'] as String,
+      ripeness: map['ripeness'] as String,
+      confidence: (map['confidence'] as num).toDouble(),
+      detectedAt: DateTime.parse(map['detectedAt'] as String),
+      imagePath: map['imagePath'] as String,
+      isAsset: map['isAsset'] as bool? ?? false,
+      advice: map['advice'] as String,
+    );
+  }
+
+  String toJson() => jsonEncode(toMap());
+
+  factory DetectionResult.fromJson(String source) =>
+      DetectionResult.fromMap(jsonDecode(source) as Map<String, dynamic>);
 }
