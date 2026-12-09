@@ -8,16 +8,12 @@ import 'result_screen.dart';
 class AnalyzingScreen extends StatefulWidget {
   final String imagePath;
   final bool isAsset;
-  final String? sampleFruitHint;
-  final String? sampleRipenessHint;
   final Function(DetectionResult) onSaveResult;
 
   const AnalyzingScreen({
     super.key,
     required this.imagePath,
     required this.isAsset,
-    this.sampleFruitHint,
-    this.sampleRipenessHint,
     required this.onSaveResult,
   });
 
@@ -42,8 +38,6 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
       final result = await _yoloService.detectFruit(
         imagePath: widget.imagePath,
         isAsset: widget.isAsset,
-        fallbackFruit: widget.sampleFruitHint,
-        fallbackRipeness: widget.sampleRipenessHint,
       );
 
       if (!mounted) return;
@@ -59,7 +53,7 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
       if (!mounted) return;
       setState(() {
         _errorMessage =
-            'Gagal memproses gambar dengan model YOLO.\nPastikan file model & labels tersedia di folder assets.\n\nDetail: $e';
+            'Gagal memproses gambar dengan model YOLO.\nPeriksa detail error untuk mengetahui apakah masalahnya pada gambar atau tensor model.\n\nDetail: $e';
       });
     }
   }

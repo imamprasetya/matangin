@@ -1,6 +1,4 @@
-pisang_mentah
+pisang_busuk
 pisang_matang
+pisang_mentah
 pisang_terlalu_matang
-mangga_mentah
-mangga_matang
-mangga_terlalu_matang

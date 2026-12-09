@@ -4,11 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:tflite_flutter/tflite_flutter.dart';
 import '../models/detection_result.dart';
+import 'yolo_output_parser.dart';
 
 class YoloService {
   Interpreter? _interpreter;
   List<String> _labels = [];
-  int _inputSize = 640;
+  int _inputWidth = 640;
+  int _inputHeight = 640;
+  bool _channelsFirst = false;
 
   bool get isLoaded => _interpreter != null;
 
@@ -28,9 +31,32 @@ class YoloService {
     final options = InterpreterOptions()..threads = 4;
     _interpreter = await Interpreter.fromAsset(modelPath, options: options);
 
-    final inputShape = _interpreter!.getInputTensor(0).shape;
-    if (inputShape.length >= 3) {
-      _inputSize = inputShape[1];
+    final inputTensor = _interpreter!.getInputTensor(0);
+    final inputShape = inputTensor.shape;
+    if (inputShape.length == 4 &&
+        inputShape[0] == 1 &&
+        inputShape[3] == 3 &&
+        inputShape[1] > 0 &&
+        inputShape[2] > 0) {
+      _inputHeight = inputShape[1];
+      _inputWidth = inputShape[2];
+      _channelsFirst = false;
+    } else if (inputShape.length == 4 &&
+        inputShape[0] == 1 &&
+        inputShape[1] == 3 &&
+        inputShape[2] > 0 &&
+        inputShape[3] > 0) {
+      _inputHeight = inputShape[2];
+      _inputWidth = inputShape[3];
+      _channelsFirst = true;
+    } else {
+      _interpreter!.close();
+      _interpreter = null;
+      throw StateError(
+        'Bentuk input model tidak didukung: $inputShape. '
+        'Model harus menerima gambar RGB dalam format '
+        '[1, tinggi, lebar, 3] atau [1, 3, tinggi, lebar].',
+      );
     }
   }
 
@@ -50,20 +76,32 @@ class YoloService {
   Float32List _preprocessImage(img.Image source) {
     final resized = img.copyResize(
       source,
-      width: _inputSize,
-      height: _inputSize,
+      width: _inputWidth,
+      height: _inputHeight,
       interpolation: img.Interpolation.linear,
     );
 
-    final inputBuffer = Float32List(1 * _inputSize * _inputSize * 3);
+    final planeSize = _inputWidth * _inputHeight;
+    final inputBuffer = Float32List(planeSize * 3);
     int pixelIndex = 0;
 
-    for (int y = 0; y < _inputSize; y++) {
-      for (int x = 0; x < _inputSize; x++) {
+    for (int y = 0; y < _inputHeight; y++) {
+      for (int x = 0; x < _inputWidth; x++) {
         final pixel = resized.getPixel(x, y);
-        inputBuffer[pixelIndex++] = pixel.r / 255.0;
-        inputBuffer[pixelIndex++] = pixel.g / 255.0;
-        inputBuffer[pixelIndex++] = pixel.b / 255.0;
+        final red = pixel.r / 255.0;
+        final green = pixel.g / 255.0;
+        final blue = pixel.b / 255.0;
+        if (_channelsFirst) {
+          inputBuffer[pixelIndex] = red;
+          inputBuffer[planeSize + pixelIndex] = green;
+          inputBuffer[2 * planeSize + pixelIndex] = blue;
+        } else {
+          final rgbIndex = pixelIndex * 3;
+          inputBuffer[rgbIndex] = red;
+          inputBuffer[rgbIndex + 1] = green;
+          inputBuffer[rgbIndex + 2] = blue;
+        }
+        pixelIndex++;
       }
     }
 
@@ -75,8 +113,6 @@ class YoloService {
   Future<DetectionResult> detectFruit({
     required String imagePath,
     required bool isAsset,
-    String? fallbackFruit,
-    String? fallbackRipeness,
   }) async {
     if (_interpreter == null) {
       await loadModel();
@@ -87,31 +123,50 @@ class YoloService {
       throw Exception('Gagal membaca gambar untuk dianalisis.');
     }
 
+    final inputTensor = _interpreter!.getInputTensor(0);
+    final inputShape = inputTensor.shape;
+    final outputTensor = _interpreter!.getOutputTensor(0);
+    final outputShape = outputTensor.shape;
+
     final inputTensorData = _preprocessImage(decoded);
-    final inputShape = _interpreter!.getInputTensor(0).shape;
-    final outputShape = _interpreter!.getOutputTensor(0).shape;
+    if (inputTensorData.length != inputTensor.numElements()) {
+      throw StateError(
+        'Jumlah elemen input gambar (${inputTensorData.length}) tidak cocok '
+        'dengan tensor model (${inputTensor.numElements()}; bentuk $inputShape).',
+      );
+    }
 
     final reshapedInput = inputTensorData.reshape(inputShape);
     final outputBuffer = _createZeroBuffer(outputShape);
 
-    _interpreter!.run(reshapedInput, outputBuffer);
+    try {
+      _interpreter!.run(reshapedInput, outputBuffer);
+    } on ArgumentError catch (error) {
+      throw StateError(
+        'Input gambar tidak cocok dengan tensor model '
+        '(bentuk $inputShape, tipe ${inputTensor.type.name}; '
+        'output $outputShape, tipe ${outputTensor.type.name}): $error',
+      );
+    }
 
-    final parsed = _parseTopPrediction(
-      outputBuffer,
-      outputShape,
-      fallbackFruit: fallbackFruit,
-      fallbackRipeness: fallbackRipeness,
-    );
+    final parsed = YoloOutputParser(
+      labels: _labels,
+    ).parse(outputBuffer, outputShape);
+    final label = parsed.label;
+    final labelParts = label == null ? null : _splitLabel(label);
 
     return DetectionResult(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
-      fruitName: parsed.fruitName,
-      ripeness: parsed.ripeness,
-      confidence: parsed.confidence,
+      fruitName: labelParts?.fruitName ?? 'Tidak dikenali',
+      ripeness: labelParts?.ripeness ?? 'Tidak terdeteksi',
+      confidence: parsed.confidencePercent,
       detectedAt: DateTime.now(),
       imagePath: imagePath,
       isAsset: isAsset,
-      advice: _buildAdvice(parsed.fruitName, parsed.ripeness),
+      advice: _buildAdvice(
+        labelParts?.fruitName ?? 'buah',
+        labelParts?.ripeness ?? 'Tidak terdeteksi',
+      ),
     );
   }
 
@@ -120,66 +175,6 @@ class YoloService {
       return List<double>.filled(shape[0], 0.0);
     }
     return List.generate(shape[0], (_) => _createZeroBuffer(shape.sublist(1)));
-  }
-
-  _PredictionSummary _parseTopPrediction(
-    dynamic output,
-    List<int> shape, {
-    String? fallbackFruit,
-    String? fallbackRipeness,
-  }) {
-    if (_labels.isEmpty) {
-      return _PredictionSummary(
-        fruitName: fallbackFruit ?? 'Pisang',
-        ripeness: fallbackRipeness ?? 'Matang',
-        confidence: 90.0,
-      );
-    }
-
-    int bestClassIndex = 0;
-    double bestScore = 0.0;
-
-    // Kasus umum YOLOv8 detection output: [1, 4 + numClasses, numAnchors]
-    if (shape.length == 3 && shape[1] > 4 && shape[2] > 1) {
-      final batch = output[0] as List;
-      final numRows = shape[1];
-      final numCols = shape[2];
-      final numClasses = numRows - 4;
-
-      for (int c = 0; c < numCols; c++) {
-        for (int cls = 0; cls < numClasses; cls++) {
-          final score = (batch[4 + cls][c] as num).toDouble();
-          if (score > bestScore) {
-            bestScore = score;
-            bestClassIndex = cls;
-          }
-        }
-      }
-    } else if (shape.length == 2) {
-      // Kasus klasifikasi: [1, numClasses]
-      final scores = output[0] as List;
-      for (int i = 0; i < scores.length; i++) {
-        final score = (scores[i] as num).toDouble();
-        if (score > bestScore) {
-          bestScore = score;
-          bestClassIndex = i;
-        }
-      }
-    }
-
-    final rawLabel = bestClassIndex < _labels.length
-        ? _labels[bestClassIndex]
-        : '${fallbackFruit ?? 'Pisang'}_${fallbackRipeness ?? 'Matang'}';
-
-    final splitLabel = _splitLabel(rawLabel);
-    final confidencePercent = (bestScore <= 1.0 ? bestScore * 100 : bestScore)
-        .clamp(0.0, 100.0);
-
-    return _PredictionSummary(
-      fruitName: splitLabel.fruitName,
-      ripeness: splitLabel.ripeness,
-      confidence: confidencePercent > 0 ? confidencePercent : 85.0,
-    );
   }
 
   _LabelParts _splitLabel(String raw) {
@@ -214,6 +209,8 @@ class YoloService {
         return 'Buah $fruit masih mentah. Simpan di suhu ruang beberapa hari hingga matang sebelum dikonsumsi.';
       case 'Terlalu Matang':
         return 'Buah $fruit sudah terlalu matang. Sebaiknya segera dikonsumsi atau diolah agar tidak terbuang.';
+      case 'Tidak terdeteksi':
+        return 'Model belum cukup yakin bahwa gambar menunjukkan buah. Coba foto buah dengan jelas, dekat, dan pencahayaan yang baik.';
       default:
         return 'Periksa kondisi fisik buah $fruit sebelum disimpan atau dikonsumsi.';
     }
@@ -223,18 +220,6 @@ class YoloService {
     _interpreter?.close();
     _interpreter = null;
   }
-}
-
-class _PredictionSummary {
-  final String fruitName;
-  final String ripeness;
-  final double confidence;
-
-  _PredictionSummary({
-    required this.fruitName,
-    required this.ripeness,
-    required this.confidence,
-  });
 }
 
 class _LabelParts {

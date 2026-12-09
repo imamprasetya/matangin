@@ -55,8 +55,10 @@ class ResultScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'OBJEK TERDETEKSI',
+                    Text(
+                      result.fruitName == 'Tidak dikenali'
+                          ? 'BUAH TIDAK DIKENALI'
+                          : 'OBJEK TERDETEKSI',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
