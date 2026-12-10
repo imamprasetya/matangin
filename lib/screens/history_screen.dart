@@ -27,6 +27,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final filteredList = widget.historyList.where((item) {
+      // Mangga dinonaktifkan sementara pada riwayat.
+      if (item.fruitName.toLowerCase() == 'mangga') return false;
+
       final matchesFilter =
           _selectedFilter == 'Semua' ||
           item.fruitName.toLowerCase() == _selectedFilter.toLowerCase();
@@ -106,9 +109,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Filter Chips: Semua, Pisang, Mangga
+              // Filter Chips: Semua, Pisang
               Row(
-                children: ['Semua', 'Pisang', 'Mangga'].map((filter) {
+                children: ['Semua', 'Pisang'
+                  // , 'Mangga'
+                ].map((filter) {
                   final isSelected = _selectedFilter == filter;
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),

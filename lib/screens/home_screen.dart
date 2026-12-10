@@ -85,7 +85,7 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               const Text(
-                'Deteksi tingkat kematangan pisang dan mangga secara instan tanpa koneksi internet.',
+                'Deteksi tingkat kematangan pisang secara instan tanpa koneksi internet.',
                 style: TextStyle(
                   fontSize: 13,
                   color: AppColors.textMuted,
@@ -139,7 +139,7 @@ class HomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     const Text(
-                      'Ambil foto pisang atau mangga langsung dari kamera HP Anda.',
+                      'Ambil foto pisang langsung dari kamera HP Anda.',
                       style: TextStyle(
                         color: Colors.white70,
                         fontSize: 12.5,
@@ -206,7 +206,7 @@ class HomeScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Text(
-                      '2 Jenis Buah',
+                      '1 Jenis Buah',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -218,7 +218,7 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
 
-              // 2 Kartu Buah (Pisang & Mangga)
+              // Kartu buah yang didukung
               Row(
                 children: [
                   Expanded(
@@ -227,17 +227,19 @@ class HomeScreen extends StatelessWidget {
                       subtitle: 'Deteksi mentah, matang, & terlalu matang',
                       icon: Icons.eco_rounded,
                       badgeText: 'Tersedia',
+                      imageAsset: 'assets/images/pisang.png',
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _SupportedFruitCard(
-                      name: 'Mangga',
-                      subtitle: 'Deteksi mentah, matang, & terlalu matang',
-                      icon: Icons.spa_rounded,
-                      badgeText: 'Tersedia',
-                    ),
-                  ),
+                  // Mangga dinonaktifkan sementara.
+                  // const SizedBox(width: 12),
+                  // Expanded(
+                  //   child: _SupportedFruitCard(
+                  //     name: 'Mangga',
+                  //     subtitle: 'Deteksi mentah, matang, & terlalu matang',
+                  //     icon: Icons.spa_rounded,
+                  //     badgeText: 'Tersedia',
+                  //   ),
+                  // ),
                 ],
               ),
               const SizedBox(height: 18),
@@ -304,12 +306,14 @@ class _SupportedFruitCard extends StatelessWidget {
   final String subtitle;
   final IconData icon;
   final String badgeText;
+  final String? imageAsset;
 
   const _SupportedFruitCard({
     required this.name,
     required this.subtitle,
     required this.icon,
     required this.badgeText,
+    this.imageAsset,
   });
 
   @override
@@ -334,7 +338,14 @@ class _SupportedFruitCard extends StatelessWidget {
             child: Stack(
               children: [
                 Center(
-                  child: Icon(icon, size: 40, color: AppColors.primaryDark),
+                  child: imageAsset == null
+                      ? Icon(icon, size: 40, color: AppColors.primaryDark)
+                      : Image.asset(
+                          imageAsset!,
+                          width: double.infinity,
+                          height: 76,
+                          fit: BoxFit.contain,
+                        ),
                 ),
                 Positioned(
                   top: 6,
